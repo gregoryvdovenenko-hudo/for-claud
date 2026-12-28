@@ -1,0 +1,43 @@
+name: Build friendly Porthole
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - name: Keep Unix line endings
+        run: git config --global core.autocrlf false
+
+      - name: Get the patch
+        uses: actions/checkout@v4
+        with:
+          path: mine
+
+      - name: Get Porthole v4.0.0
+        uses: actions/checkout@v4
+        with:
+          repository: SeStudio/porthole
+          ref: v4.0.0
+          submodules: recursive
+          path: app
+
+      - name: Apply the patch and build
+        shell: bash
+        working-directory: app
+        run: |
+          git apply ../mine/porthole-newbie-friendly.patch
+          cargo build --release -p porthole-app
+          mkdir ../out
+          cp target/release/porthole.exe ../out/
+          find target/release -name steam_api64.dll -exec cp {} ../out/ \;
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: porthole-friendly-windows
+          path: out
