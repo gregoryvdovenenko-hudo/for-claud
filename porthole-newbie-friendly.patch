@@ -1,0 +1,145 @@
+diff --git a/crates/porthole-app/locales/english.toml b/crates/porthole-app/locales/english.toml
+index 564f20b..e4ee3e5 100644
+--- a/crates/porthole-app/locales/english.toml
++++ b/crates/porthole-app/locales/english.toml
+@@ -427,7 +427,7 @@ card_help = "How Porthole works"
+ help_intro = "The host shares the game’s ports and sends friends a code to join. Players can connect directly or through a relay."
+ help_host_title = "How to host a game"
+-help_host_body = "1. Start your game and its server (or a listen server) on this PC.\n2. Click Create lobby. Press Configure/Detect to pick your game from the list (Porthole finds the ports it is using), or add a port by hand.\n3. Create the lobby. A share code appears at the top.\n4. Send that code to your friends. When they join, their traffic reaches your game as if they were on your LAN. Their names show in Members. You can kick, ban, or (in an invite-only lobby) uninvite anyone."
++help_host_body = "1. Start your game and open a server or a LAN world.\n2. In Porthole press \"I am hosting a game/server\" and click your game in the list. The lobby is created at once.\n3. Copy the code at the top and send it to your friends."
+ help_join_title = "How to join a game"
+-help_join_body = "1. Click Join and paste your friend's share code (or pick them from your friends list).\n2. They 'offer' the game's ports. Click Approve (or Approve all). Each becomes a local address on your PC.\n3. Open the game and connect to that address. For most games that is 127.0.0.1 with the port shown. You're now playing on their game over the tunnel."
++help_join_body = "1. Press \"Join a friend\" and paste the code.\n2. The game port opens by itself.\n3. In the game, connect to the address Porthole shows."
+ help_peer_target = "If it drops on a network hiccup, Porthole keeps reconnecting on its own until it gets through or you press Leave."
+ help_supports_title = "What Porthole supports"
+@@ -1197,2 +1197,4 @@ update_restart = "Restart to update"
+ update_failed = "Update failed: {error}"
+ update_later = "Later"
++create_pick_game = "Press your game to create a lobby"
++create_no_game = "No game found. Start the game and open a server or a LAN world, then wait a few seconds."
+diff --git a/crates/porthole-app/locales/russian.toml b/crates/porthole-app/locales/russian.toml
+index 08191e0..191c44d 100644
+--- a/crates/porthole-app/locales/russian.toml
++++ b/crates/porthole-app/locales/russian.toml
+@@ -341,7 +341,7 @@ card_help = "Как работает Porthole"
+ help_intro = "Хост открывает доступ к портам игры и отправляет друзьям код для подключения. Соединение может быть прямым или через сервер-ретранслятор."
+ help_host_title = "Как раздать игру"
+-help_host_body = "1. Запустите игру и её сервер (или listen-сервер) на этом компьютере.\n2. Нажмите «Создать лобби». Нажмите «Настроить»/«Найти», чтобы выбрать игру из списка (Porthole сам найдёт используемые порты), или добавьте порт вручную.\n3. Создайте лобби. Код для входа появится вверху.\n4. Отправьте этот код друзьям. Когда они войдут, их трафик дойдёт до вашей игры так, будто они в вашей локальной сети. Их имена появятся в списке «Участники». Вы можете выгнать, забанить или (в лобби по приглашению) отменить приглашение любому."
++help_host_body = "1. Запустите игру и откройте сервер или мир для локальной сети.\n2. В Porthole нажмите «Я раздаю игру или сервер» и нажмите на игру в списке. Лобби создастся сразу.\n3. Скопируйте код вверху и отправьте друзьям."
+ help_join_title = "Как подключиться к игре"
+-help_join_body = "1. Нажмите «Войти» и вставьте код друга (или выберите его в списке друзей).\n2. Он «предлагает» порты игры. Нажмите «Разрешить» (или «Разрешить все»). Каждый порт станет локальным адресом на вашем компьютере.\n3. Откройте игру и подключитесь к этому адресу. В большинстве игр это 127.0.0.1 и показанный порт. Теперь вы играете в его игру через туннель."
++help_join_body = "1. Нажмите «Подключиться к другу» и вставьте код.\n2. Порт игры откроется сам.\n3. В игре подключитесь по адресу, который показывает Porthole."
+ help_peer_target = "Если связь оборвётся из-за сбоя сети, Porthole сам продолжает переподключаться, пока не получится или пока вы не нажмёте «Выйти»."
+ help_supports_title = "Что поддерживает Porthole"
+@@ -1205,2 +1205,4 @@ update_restart = "Перезапустить и обновить"
+ update_failed = "Не удалось обновить Porthole: {error}"
+ update_later = "Позже"
++create_pick_game = "Нажмите на свою игру, и лобби создастся"
++create_no_game = "Игра не найдена. Запустите игру, откройте сервер или мир для локальной сети и подождите несколько секунд."
+diff --git a/crates/porthole-app/src/gui/mod.rs b/crates/porthole-app/src/gui/mod.rs
+index 862e427..ab4a1cc 100644
+--- a/crates/porthole-app/src/gui/mod.rs
++++ b/crates/porthole-app/src/gui/mod.rs
+@@ -1644,4 +1644,6 @@ pub enum Message {
+     RemoveDetected { proto: PortProto, port: u16 },
+     AddProcessPorts { name: String },
++    /// Share this game and open the lobby in one press.
++    QuickHost(String),
+     RemoveProcessPorts { name: String },
+     // port builder
+@@ -2919,5 +2921,5 @@ impl App {
+         }
+         // Poll the port detector every couple of seconds while open, so a server started/stopped elsewhere shows up. Off-thread, only while open.
+-        if self.popup == Popup::Detect {
++        if matches!(self.popup, Popup::Detect | Popup::Create) {
+             subs.push(
+                 iced::time::every(std::time::Duration::from_secs(2)).map(|_| Message::DetectTick),
+@@ -3781,4 +3783,13 @@ impl App {
+                 Task::none()
+             }
++            Message::QuickHost(name) => {
++                // Only the chosen game: ports restored from last time are not shared unasked.
++                self.host_ports.clear();
++                let task = self.update(Message::AddProcessPorts { name });
++                if !self.host_ports.is_empty() {
++                    self.start_host();
++                }
++                task
++            }
+             Message::AddProcessPorts { name } => {
+                 let host = self.new_host.clone();
+@@ -8893,4 +8904,5 @@ impl App {
+             Message::Approve(..) => "approve port",
+             Message::ApproveAll => "approve all ports",
++            Message::QuickHost(_) => "quick host",
+             Message::Revoke(..) => "revoke port",
+             Message::PortRemapChanged(..) => "remap field changed",
+@@ -9818,4 +9830,15 @@ impl App {
+                     }
+                 }
++                // A newcomer presses nothing: the game's port opens by itself, on this PC only.
++                // Privileged ports still ask.
++                let waiting = self.offered.get(&(proto, port)).is_some_and(|r| r.state == PortState::Pending);
++                if waiting && !auto && port >= 1024 {
++                    let bind = Some(std::net::IpAddr::from([127, 0, 0, 1]));
++                    self.send(Command::ApprovePort { proto, port, local: None, bind });
++                    if let Some(row) = self.offered.get_mut(&(proto, port)) {
++                        row.state = PortState::Approved;
++                        row.broadcast = false;
++                    }
++                }
+             }
+             StateEvent::ApprovalRequired { proto, port, .. } => {
+diff --git a/crates/porthole-app/src/gui/view.rs b/crates/porthole-app/src/gui/view.rs
+index 81bef0f..bf37ab7 100644
+--- a/crates/porthole-app/src/gui/view.rs
++++ b/crates/porthole-app/src/gui/view.rs
+@@ -4022,5 +4022,6 @@ fn create_card(app: &App) -> Element<'_, Message> {
+     .align_y(Center);
+ 
+-    let create = button(text(tr("action_create_lobby"))).on_press(Message::StartHost).style(primary_round).id(super::focus_nav::PRIMARY);
++    let ready = lan_on || !app.host_ports.is_empty();
++    let create = button(text(tr("action_create_lobby"))).on_press_maybe(ready.then_some(Message::StartHost)).style(primary_round).id(super::focus_nav::PRIMARY);
+     let max_peers_block = max_players_row(&app.config.max_peers.to_string(), Message::MaxPeersChanged);
+ 
+@@ -4045,5 +4046,9 @@ fn create_card(app: &App) -> Element<'_, Message> {
+     let footer = actions.push(create);
+ 
+-    let mut form = column![top].spacing(12);
++    let mut form = column![].spacing(12);
++    if !lan_on {
++        form = form.push(game_picker(app));
++    }
++    form = form.push(top);
+     if lan_with_ports {
+         form = form.push(help_note("create_vlan_ports_note", name_accent()));
+@@ -4084,4 +4089,29 @@ fn create_card(app: &App) -> Element<'_, Message> {
+ const HIGH_PEER_WARN: u32 = 16;
+ 
++/// One press shares a running game, so a newcomer never has to know what a port is.
++fn game_picker(app: &App) -> Element<'_, Message> {
++    let mut games: Vec<_> = app
++        .detected
++        .iter()
++        .filter(|p| !crate::procscan::is_known_app(&p.name))
++        .filter(|p| p.ports.iter().any(|x| crate::procscan::is_shareable(x) && !crate::procscan::is_ephemeral(x.port, x.proto)))
++        .collect();
++    // Games on a well-known port first, then the biggest programs.
++    games.sort_by_key(|p| {
++        let known = p.ports.iter().any(|x| crate::procscan::is_known_game_port(x.port, x.proto));
++        (!known, std::cmp::Reverse(p.rss_kb))
++    });
++    let mut list = column![text(tr("create_pick_game")).size(14)].spacing(6);
++    if games.is_empty() {
++        list = list.push(help_note("create_no_game", warning()));
++    }
++    for p in games.into_iter().take(5) {
++        let name = p.name.clone();
++        let press = Message::QuickHost(name.clone());
++        list = list.push(button(text(name).size(14)).on_press(press).style(process_button_style).padding([8, 12]).width(Fill));
++    }
++    list.into()
++}
++
+ fn max_players_row(value: &str, on_input: fn(String) -> Message) -> Element<'static, Message> {
+     let mut block = column![row![
